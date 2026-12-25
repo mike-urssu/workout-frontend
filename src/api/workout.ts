@@ -1,7 +1,7 @@
 import { File, UploadType } from 'expo-file-system';
 import { Platform } from 'react-native';
 
-import { ApiError, BASE_URL, handleResponse, networkError, request, tokenStore } from './client';
+import { ApiError, BASE_URL, handleResponse, logRequest, networkError, newTrace, request, tokenStore, traceHeaders } from './client';
 
 // Shapes follow the backend design docs (workout-record v0.7, workout-media v0.2).
 export type CategoryRef = { id: string; name: string };
@@ -55,8 +55,8 @@ export const getInProgress = async () => orNull(await request<Session | undefine
 export const startSession = () =>
   request<Session>(sessions, { method: 'POST', headers: { 'X-Time-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone } });
 export const cancelSession = (id: string) => request(`${sessions}/${id}`, { method: 'DELETE' });
-export const completeSession = (id: string, mediaIds: string[]) =>
-  request<Session>(`${sessions}/${id}/complete`, { method: 'POST', body: { mediaIds } });
+export const completeSession = (id: string, mediaIds: string[], traceId?: string) =>
+  request<Session>(`${sessions}/${id}/complete`, { method: 'POST', body: { mediaIds }, traceId });
 
 export const addExercise = (sid: string, exerciseId: string) =>
   request<SessionExercise>(`${sessions}/${sid}/exercises`, { method: 'POST', body: { exerciseId } });
@@ -69,30 +69,37 @@ export const updateSet = (sid: string, seid: string, setId: string, weight: numb
 export const deleteSet = (sid: string, seid: string, setId: string) =>
   request(`${setsPath(sid, seid)}/${setId}`, { method: 'DELETE' });
 
-/** Uploads one photo/video (temporary until the session is completed). `onProgress` gets 0–1, native only (fetch can't report upload progress). */
-export async function uploadMedia(sid: string, file: { uri: string; name: string; type: string }, onProgress?: (ratio: number) => void) {
+/** Uploads one photo/video (temporary until the session is completed). `onProgress` gets 0–1, native only (fetch can't report upload progress). `traceId` groups the uploads of one save. */
+export async function uploadMedia(sid: string, file: { uri: string; name: string; type: string }, onProgress?: (ratio: number) => void, traceId?: string) {
   const path = `${sessions}/${sid}/media`;
   if (Platform.OS === 'web') {
     const form = new FormData();
     form.append('file', await (await fetch(file.uri)).blob(), file.name);
-    return request<{ id: string }>(path, { method: 'POST', body: form });
+    return request<{ id: string }>(path, { method: 'POST', body: form, traceId });
   }
   const token = await tokenStore.get();
   const local = new File(file.uri);
+  const trace = newTrace(traceId);
+  const start = Date.now();
+  logRequest('upload_started', trace, { path, type: file.type, size: local.size });
   let res;
   try {
     res = await local.upload(`${BASE_URL}${path}`, {
       uploadType: UploadType.MULTIPART,
       fieldName: 'file', // the docs say 'file' is the default, but native code falls back to the file name
       mimeType: file.type,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: { ...traceHeaders(trace), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       onProgress: ({ bytesSent, totalBytes }) => totalBytes && onProgress?.(bytesSent / totalBytes),
     });
-  } catch {
+  } catch (e) {
+    const failure = networkError(path, trace, e);
     // Same code the server gives an empty file part, so the "could not read the file" message still shows.
-    throw local.exists ? networkError() : new ApiError(400, 'VALIDATION_FAILED', '');
+    throw local.exists ? failure : new ApiError(400, 'VALIDATION_FAILED', '');
   }
-  return handleResponse<{ id: string }>(path, token, res.status, res.body);
+  logRequest('upload_finished', trace, { status: res.status, durationMs: Date.now() - start });
+  // Header names come as the platform spells them.
+  const cfRay = Object.entries(res.headers).find(([k]) => k.toLowerCase() === 'cf-ray')?.[1];
+  return handleResponse<{ id: string }>(path, token, trace, res.status, res.body, cfRay);
 }
 
 export const getMonth = (month?: string) => request<Month>(`/api/v1/workout-days${month ? `?month=${month}` : ''}`);

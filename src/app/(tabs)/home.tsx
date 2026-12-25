@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { ApiError } from '@/api/client';
+import { ApiError, newTrace } from '@/api/client';
 import { logout } from '@/api/auth';
 import {
   MediaItem, Session, cancelSession, completeSession, removeExercise, sessionBreakdown, startSession, toMs, uploadMedia,
@@ -197,10 +197,10 @@ const MAX_MEDIA = 5;
 const MB = 1024 * 1024;
 const UPLOAD_CONCURRENCY = 3;
 
-/** BR-005 limits checked before uploading: the server rejects a body over 110MB with a bare VALIDATION_FAILED, and this also skips sending a file that would fail anyway. */
+/** BR-005 limits checked before uploading: Cloudflare rejects a body over 100MB before it reaches the server (DEC-MEDIA-012), and this also skips sending a file that would fail anyway. */
 function checkLimits(a: ImagePicker.ImagePickerAsset) {
   const isVideo = a.type === 'video';
-  if (a.fileSize && a.fileSize > (isVideo ? 100 : 20) * MB) throw new ApiError(400, 'MEDIA_LIMIT_EXCEEDED', '', { limit: 'FILE_SIZE' });
+  if (a.fileSize && a.fileSize > (isVideo ? 95 : 20) * MB) throw new ApiError(400, 'MEDIA_LIMIT_EXCEEDED', '', { limit: 'FILE_SIZE' });
   if (isVideo && a.duration && a.duration > 60_000) throw new ApiError(400, 'MEDIA_LIMIT_EXCEEDED', '', { limit: 'DURATION' });
 }
 
@@ -246,6 +246,7 @@ function CompleteSheet({ session, seconds, visible, onClose, onDone }: CompleteP
     setSaving(true);
     setSavingMedia(withMedia);
     setFailed(undefined);
+    const { traceId } = newTrace(); // one id for every request of this save
     const failure: { asset?: ImagePicker.ImagePickerAsset; error?: unknown } = {}; // the first upload that threw
     try {
       const done = { ...uploaded };
@@ -261,7 +262,7 @@ function CompleteSheet({ session, seconds, visible, onClose, onDone }: CompleteP
               const name = a.fileName ?? `upload.${isVideo ? 'mp4' : 'jpg'}`;
               const uri = a.uri;
               done[uri] = (await uploadMedia(session.id, { uri, name, type: a.mimeType ?? (isVideo ? 'video/mp4' : 'image/jpeg') },
-                (r) => setProgress((p) => ({ ...p, [uri]: Math.round(r * 100) })))).id;
+                (r) => setProgress((p) => ({ ...p, [uri]: Math.round(r * 100) })), traceId)).id;
               setUploaded({ ...done });
             } catch (e) {
               if (!failure.asset) Object.assign(failure, { asset: a, error: e });
@@ -278,14 +279,16 @@ function CompleteSheet({ session, seconds, visible, onClose, onDone }: CompleteP
       await Promise.all(
         session.exercises.filter((e) => e.setCount === 0).map((e) => removeExercise(session.id, e.sessionExerciseId).catch(() => {})),
       );
-      await completeSession(session.id, ids);
+      await completeSession(session.id, ids, traceId);
       setPicked([]);
       setUploaded({});
       setSaved(true);
     } catch (e) {
       const a = failure.asset;
       setFailed(a?.uri);
-      notify(mediaMessage(e, a && { index: picked.indexOf(a), video: a.type === 'video' }));
+      // Failures the message cannot explain carry the id to look up in the logs.
+      const traced = e instanceof ApiError && e.traceId && (e.status === 0 || e.status >= 500 || e.code === 'UNKNOWN');
+      notify(mediaMessage(e, a && { index: picked.indexOf(a), video: a.type === 'video' }) + (traced ? `\n(오류 ID: ${e.traceId})` : ''));
       if (e instanceof ApiError && ['WORKOUT_SESSION_NOT_EDITABLE', 'WORKOUT_SESSION_ALREADY_COMPLETED', 'WORKOUT_SESSION_NOT_FOUND', 'WORKOUT_SESSION_HAS_NO_SETS'].includes(e.code)) onDone();
     } finally {
       setSaving(false);
@@ -396,12 +399,12 @@ function mediaMessage(e: unknown, file?: { index: number; video: boolean }) {
       return file ? `${which}은 지원하지 않는 형식이에요. ${file.video ? 'MP4·MOV' : 'JPEG·PNG·HEIC'} 파일만 올릴 수 있어요.`
         : '지원하지 않는 파일이에요. 사진은 JPEG·PNG·HEIC, 동영상은 MP4·MOV만 가능해요.';
     }
-    if (e.code === 'MEDIA_LIMIT_EXCEEDED') {
+    if (e.code === 'MEDIA_LIMIT_EXCEEDED' || e.status === 413) { // 413: Cloudflare's own limit
       const limit = e.details?.limit;
       if (limit === 'COUNT') return `사진·동영상은 ${MAX_MEDIA}개까지 올릴 수 있어요.`;
       if (limit === 'DURATION') return `${which || '동영상'}이 너무 길어요. 동영상은 1분까지 올릴 수 있어요.`;
-      return file ? `${which}이 너무 커요. ${kind}은 ${file.video ? '100MB' : '20MB'}까지 올릴 수 있어요.`
-        : '사진은 20MB, 동영상은 100MB까지 올릴 수 있어요.';
+      return file ? `${which}이 너무 커요. ${kind}은 ${file.video ? '95MB' : '20MB'}까지 올릴 수 있어요.`
+        : '사진은 20MB, 동영상은 95MB까지 올릴 수 있어요.';
     }
     // Upload answers this when the file part is empty or missing, i.e. the app could not read the file.
     if (e.code === 'VALIDATION_FAILED' && file) return `${which}을 읽지 못했어요. 기기에 저장된 파일인지 확인하거나 다른 파일을 골라 주세요.`;
