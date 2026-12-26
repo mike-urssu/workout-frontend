@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
-// Dev: set EXPO_PUBLIC_API_URL (e.g. http://<LAN-IP>:8080) in .env. The web image sets it to '': the API is on its own address.
+// Dev: set EXPO_PUBLIC_API_URL (e.g. http://<LAN-IP>:8080) in .env
 export const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://workout-api.jjoon.cloud';
 const TOKEN_KEY = 'auth.token';
 const REQUEST_TIMEOUT_MS = 10_000;

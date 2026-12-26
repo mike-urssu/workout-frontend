@@ -1,4 +1,4 @@
-// Dev-only CORS proxy so `expo start --web` can call the API (the server has CORS disabled on purpose).
+// Dev-only CORS proxy so `expo start --web` can call the API (the server only allows the deployed site).
 // Run: npm run proxy   (target: API_TARGET, default https://workout-api.jjoon.cloud)
 import http from 'node:http';
 

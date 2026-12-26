@@ -65,7 +65,7 @@ npm run ios        # iOS 시뮬레이터용 빌드 + 실행 (expo run:ios)
 npm run android    # Android 에뮬레이터용 빌드 + 실행 (expo run:android)
 ```
 
-**웹**: API 서버가 CORS를 막아 두었기 때문에 로컬 프록시를 거쳐야 합니다. 터미널 두 개에서 실행하세요.
+**웹**: API 서버가 운영 웹 주소의 요청만 허용(CORS)하기 때문에 로컬 프록시를 거쳐야 합니다. 터미널 두 개에서 실행하세요.
 
 ```bash
 npm run proxy      # http://localhost:8787 → API 서버
@@ -85,7 +85,7 @@ npx tsc --noEmit   # 타입 체크
 
 - `Dockerfile`: 타입 체크와 테스트 후 웹 파일을 만들고 nginx에 담습니다.
 - `deploy/nginx.conf`: 화면 주소를 `index.html`로 보내고 캐시와 CSP를 정합니다.
-- `/api`는 `homelab-gitops`의 HTTPRoute가 백엔드로 보냅니다. 브라우저에는 같은 주소라 CORS가 필요 없습니다.
+- API는 앱과 똑같이 `https://workout-api.jjoon.cloud`를 부릅니다. 웹 주소가 바뀌면 백엔드의 CORS 허용 주소와 `deploy/nginx.conf`의 CSP도 확인합니다.
 
 ## 앱 빌드
 
