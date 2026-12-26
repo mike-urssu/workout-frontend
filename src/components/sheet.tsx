@@ -7,7 +7,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { Palette } from '@/constants/theme';
+import { MaxContentWidth, Palette } from '@/constants/theme';
 
 type Props = { visible: boolean; onClose: () => void; maxHeight?: `${number}%`; children: ReactNode };
 
@@ -86,6 +86,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.7)' },
   sheet: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
     backgroundColor: Palette.card,
     borderTopWidth: 1,
     borderTopColor: Palette.border,

@@ -1,9 +1,9 @@
 # Let's Workout — Frontend
 
-웨이트 트레이닝 기록 앱의 모바일 클라이언트입니다. 운동 세션을 시작해 종목별 세트(무게 × 횟수)를 기록하고, 사진·영상을 첨부하고, 날짜별 기록과 부위별 볼륨 추이를 확인합니다.
+웨이트 트레이닝 기록 앱의 클라이언트입니다. 아이폰 앱과 웹이 같은 코드를 씁니다. 운동 세션을 시작해 종목별 세트(무게 × 횟수)를 기록하고, 사진·영상을 첨부하고, 날짜별 기록과 부위별 볼륨 추이를 확인합니다.
 
 - **스택**: Expo SDK 57 · React Native 0.86 · React 19 · TypeScript · Expo Router · Reanimated 4
-- **플랫폼**: iOS · Android (웹은 개발 확인용)
+- **플랫폼**: iOS · Android · 웹(`https://workout.jjoon.cloud`)
 - **백엔드**: [`../backend`](../backend) (Spring Boot REST API, 기본 주소 `https://workout-api.jjoon.cloud`)
 
 ## 아키텍처
@@ -39,8 +39,9 @@ src/
 scripts/dev-proxy.mjs      # 웹 개발용 CORS 프록시
 ```
 
-- **인증**: 로그인 토큰은 `expo-secure-store`에 저장합니다. 서버가 세션 만료(`401`)를 알리면 토큰을 지우고 로그인 화면으로 돌아갑니다.
+- **인증**: 로그인 토큰은 `expo-secure-store`(웹은 `localStorage`)에 저장합니다. 앱 한 곳과 웹 한 곳에서 동시에 로그인할 수 있습니다. 서버가 세션 만료(`401`)를 알리면 토큰을 지우고 로그인 화면으로 돌아갑니다.
 - **데이터**: 로컬 DB 없이 서버 데이터를 그대로 사용합니다. 오류는 모두 `ApiError`로 통일됩니다.
+- **웹 화면**: 넓은 창에서는 폰 화면을 최대 480px 폭으로 가운데에 둡니다(`MaxContentWidth`). 웹에서 불러올 수 없는 모듈은 `*.web.ts` 파일로 나눕니다(예: `lib/download.web.ts`).
 - **네이티브 폴더**: `ios/`, `android/`는 자동 생성(CNG)되며 git에 포함하지 않습니다. 네이티브 설정은 `app.json`과 config plugin으로만 바꿉니다.
 
 ## 실행 방법
@@ -64,7 +65,7 @@ npm run ios        # iOS 시뮬레이터용 빌드 + 실행 (expo run:ios)
 npm run android    # Android 에뮬레이터용 빌드 + 실행 (expo run:android)
 ```
 
-**웹 (개발용)**: API 서버가 CORS를 막아 두었기 때문에 로컬 프록시를 거쳐야 합니다. 터미널 두 개에서 실행하세요.
+**웹**: API 서버가 CORS를 막아 두었기 때문에 로컬 프록시를 거쳐야 합니다. 터미널 두 개에서 실행하세요.
 
 ```bash
 npm run proxy      # http://localhost:8787 → API 서버
@@ -77,6 +78,14 @@ npm run web:proxy  # 프록시를 바라보는 웹 개발 서버
 npm run lint       # ESLint
 npx tsc --noEmit   # 타입 체크
 ```
+
+## 웹 배포
+
+`main`에 푸시하면 Jenkins(`Jenkinsfile`)가 이미지를 만들어 GHCR에 올리고 `homelab-gitops`의 태그를 바꿉니다. Argo CD가 반영합니다.
+
+- `Dockerfile`: 타입 체크와 테스트 후 웹 파일을 만들고 nginx에 담습니다.
+- `deploy/nginx.conf`: 화면 주소를 `index.html`로 보내고 캐시와 CSP를 정합니다.
+- `/api`는 `homelab-gitops`의 HTTPRoute가 백엔드로 보냅니다. 브라우저에는 같은 주소라 CORS가 필요 없습니다.
 
 ## 앱 빌드
 

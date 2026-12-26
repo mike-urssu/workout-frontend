@@ -99,7 +99,7 @@ export async function uploadMedia(sid: string, file: { uri: string; name: string
   logRequest('upload_finished', trace, { status: res.status, durationMs: Date.now() - start });
   // Header names come as the platform spells them.
   const cfRay = Object.entries(res.headers).find(([k]) => k.toLowerCase() === 'cf-ray')?.[1];
-  return handleResponse<{ id: string }>(path, token, trace, res.status, res.body, cfRay);
+  return handleResponse<{ id: string }>(path, trace, res.status, res.body, cfRay);
 }
 
 export const getMonth = (month?: string) => request<Month>(`/api/v1/workout-days${month ? `?month=${month}` : ''}`);
@@ -145,3 +145,7 @@ export async function openExercise(exerciseId: string) {
   const added = await addExercise(session.id, exerciseId);
   return { sessionId: session.id, sessionExerciseId: added.sessionExerciseId };
 }
+
+const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
+/** File name for saving an original. */
+export const fileName = (item: MediaItem) => `${item.id}.${EXT[item.contentType] ?? 'bin'}`;

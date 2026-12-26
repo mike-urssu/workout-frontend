@@ -7,3 +7,15 @@
   --font-rounded: 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif;
   --font-serif: Georgia, 'Times New Roman', serif;
 }
+
+/* Around the centered column on wide windows, and before the app has loaded. */
+body {
+  background-color: #121214;
+}
+
+/* iPhone Safari zooms the page in when a field with smaller text gets the focus, and stays zoomed. */
+@media (pointer: coarse) {
+  input {
+    font-size: 16px !important;
+  }
+}

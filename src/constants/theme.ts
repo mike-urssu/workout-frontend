@@ -62,7 +62,8 @@ export const Spacing = {
 } as const;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;
+/** Wide browser windows show the phone layout in a centered column. No phone is this wide. */
+export const MaxContentWidth = 480;
 
 /** Workout app palette (from Figma). */
 export const Palette = {

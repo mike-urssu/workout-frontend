@@ -88,7 +88,8 @@ export function LineChart({ series, labels, visible, fromEnd, onMove, name, inte
           <Text key={t} style={[styles.yLabel, compact && styles.yLabelCompact, { top: y(t) - 6 }]}>{fmt(t)}</Text>
         ))}
       </View>
-      <GestureDetector gesture={pan}>
+      {/* Phone browsers: without pan-y a vertical swipe that starts on the chart cannot scroll the page. */}
+      <GestureDetector gesture={pan} touchAction="pan-y">
         <View
           style={[styles.plot, { height: plotHeight + 26 }]}
           onLayout={(e) => setWidth(e.nativeEvent.layout.width)}

@@ -22,7 +22,8 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "static",
+      "output": "single",
+      "lang": "ko",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

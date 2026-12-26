@@ -16,7 +16,7 @@ import { GroupBreakdown } from '@/components/group-breakdown';
 import { MediaViewer } from '@/components/media-viewer';
 import { Screen } from '@/components/screen';
 import { Sheet, SheetScrollView } from '@/components/sheet';
-import { Font, Palette } from '@/constants/theme';
+import { Font, MaxContentWidth, Palette } from '@/constants/theme';
 import { elapsed, kg, koreanDate, minSec } from '@/data/workout';
 import { useActiveSession } from '@/hooks/use-active-session';
 import { styleOf, useCategories } from '@/hooks/use-categories';
@@ -495,6 +495,7 @@ const styles = StyleSheet.create({
   thumbRemoveText: { fontFamily: Font.manrope.bold, fontSize: 12, color: Palette.muted },
   savedRoot: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', paddingHorizontal: 24 },
   savedCard: {
+    width: '100%', maxWidth: MaxContentWidth - 48, alignSelf: 'center',
     backgroundColor: Palette.card, borderWidth: 1, borderColor: Palette.border, borderRadius: 24,
     padding: 24, gap: 24, alignItems: 'center',
   },

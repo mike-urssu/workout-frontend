@@ -1,14 +1,17 @@
+import { Platform } from 'react-native';
+
 import { request, tokenStore } from './client';
 
+/** The server keeps one login for the app and one for the web, so using one does not log out the other. */
 export const login = async (loginId: string, pin: string) => {
-  const { token } = await request<{ token: string }>('/api/v1/auth/login', { method: 'POST', body: { loginId, pin } });
+  const { token } = await request<{ token: string }>('/api/v1/auth/login', { method: 'POST', body: { loginId, pin, client: Platform.OS === 'web' ? 'WEB' : 'APP' } });
   await tokenStore.set(token);
 };
 
 /** Resolves when the stored login is still valid (and extends it); throws ApiError otherwise. */
 export const checkSession = () => request('/api/v1/auth/session');
 
-/** Always clears the device token, even if the request fails (design 4.2). No menu calls this yet (D-TODO-AUTH-001). */
+/** Always clears the device token, even if the request fails (design 4.2). */
 export const logout = async () => {
   try {
     await request('/api/v1/auth/logout', { method: 'POST' });

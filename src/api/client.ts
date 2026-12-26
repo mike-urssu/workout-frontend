@@ -2,12 +2,12 @@ import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
-// Dev: set EXPO_PUBLIC_API_URL (e.g. http://<LAN-IP>:8080) in .env
+// Dev: set EXPO_PUBLIC_API_URL (e.g. http://<LAN-IP>:8080) in .env. The web image sets it to '': the API is on its own address.
 export const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://workout-api.jjoon.cloud';
 const TOKEN_KEY = 'auth.token';
 const REQUEST_TIMEOUT_MS = 10_000;
 
-/** Login token lives in the device's secure storage (NFR-SEC-003). Web has no secure store: localStorage (dev only). */
+/** Login token lives in the device's secure storage (NFR-SEC-003). Web has no secure store: localStorage, guarded by the CSP in deploy/nginx.conf. */
 export const tokenStore =
   Platform.OS === 'web'
     ? {
@@ -55,7 +55,8 @@ const SESSION_CODES = ['AUTH_SESSION_EXPIRED', 'AUTH_SESSION_REPLACED', 'AUTH_SE
 
 /**
  * JSON (or FormData) request; sends the stored token when there is one. 2xx without a body resolves to undefined.
- * A 401 on an authenticated call clears the token and goes back to the login screen with the reason.
+ * A 401 clears the token and goes back to the login screen with the reason. On web that includes calls without a token:
+ * an inner page can be opened by its address while logged out.
  */
 export async function request<T = void>(path: string, init: Init = {}): Promise<T> {
   const token = await tokenStore.get();
@@ -83,7 +84,7 @@ export async function request<T = void>(path: string, init: Init = {}): Promise<
   } finally {
     clearTimeout(timer);
   }
-  return handleResponse<T>(path, token, trace, res.status, await res.text(), res.headers.get('cf-ray'));
+  return handleResponse<T>(path, trace, res.status, await res.text(), res.headers.get('cf-ray'));
 }
 
 export function networkError(path: string, trace: Trace, cause: unknown) {
@@ -101,12 +102,12 @@ function parseJson(text: string) {
 }
 
 /** Body of a finished response, or an ApiError. Shared by `request` and native uploads (which don't go through fetch). */
-export async function handleResponse<T>(path: string, token: string | null, trace: Trace, status: number, text: string, cfRay?: string | null): Promise<T> {
+export async function handleResponse<T>(path: string, trace: Trace, status: number, text: string, cfRay?: string | null): Promise<T> {
   const data = parseJson(text);
   if (status < 200 || status >= 300 || (text && data === undefined)) {
     const err = new ApiError(status, data?.code ?? 'UNKNOWN', data?.message ?? '요청에 실패했습니다.', data?.details, data?.errors, trace.traceId);
     logRequest('api_failed', trace, { path, status, code: err.code, cfRay });
-    if (status === 401 && token && SESSION_CODES.includes(err.code) && !path.startsWith('/api/v1/auth/')) {
+    if (status === 401 && SESSION_CODES.includes(err.code) && !path.startsWith('/api/v1/auth/')) {
       await tokenStore.clear();
       router.replace({ pathname: '/', params: { reason: err.code } });
     }
