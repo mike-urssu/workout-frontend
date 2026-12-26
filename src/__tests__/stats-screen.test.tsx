@@ -59,15 +59,15 @@ test('picking a body part in the exercise chart shows the days its exercises wer
   expect(screen.getByText('9/4')).toBeOnTheScreen();
 });
 
-test('deselecting an exercise narrows the axis to the days the remaining ones were done', async () => {
+test('picking another exercise shows the days that one was done', async () => {
   await render(<StatsScreen />);
   await screen.findByText('벤치프레스');
-  await waitFor(() => expect(exerciseLabels()).toEqual(['9/1', '9/3']));
+  await waitFor(() => expect(exerciseLabels()).toEqual(['9/1']));
 
   await fireEvent.press(screen.getByText('펙덱 플라이'));
 
-  await waitFor(() => expect(getExerciseTrend).toHaveBeenLastCalledWith(['bench'], undefined));
-  await waitFor(() => expect(exerciseLabels()).toEqual(['9/1']));
+  await waitFor(() => expect(getExerciseTrend).toHaveBeenLastCalledWith(['fly'], undefined));
+  await waitFor(() => expect(exerciseLabels()).toEqual(['9/3']));
 });
 
 test('changing the body-part chart leaves the exercise chart alone', async () => {

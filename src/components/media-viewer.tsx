@@ -1,17 +1,15 @@
-import { File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
-import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { CircleX, Download } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { FlatList, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ChevronLeft, ChevronRight, CircleX, Download } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { FlatList, Modal, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { authHeaders } from '@/api/client';
 import { Font, Palette } from '@/constants/theme';
-import { MediaItem, fileUrl } from '@/api/workout';
+import { MediaItem } from '@/api/workout';
 import { useFileSource } from '@/hooks/use-file-source';
 import { notify } from '@/lib/dialog';
+import { download } from '@/lib/download';
 
 type Props = { media: MediaItem[]; startIndex: number; visible: boolean; onClose: () => void; downloadable?: boolean };
 
@@ -29,6 +27,26 @@ function Pager({ media, startIndex, onClose, downloadable = true }: Omit<Props, 
   const { width } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
   const [index, setIndex] = useState(startIndex);
+  const list = useRef<FlatList<MediaItem>>(null);
+  const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width));
+  const web = Platform.OS === 'web';
+
+  /** A mouse cannot swipe. */
+  const pageButton = (step: 1 | -1) => {
+    const to = index + step;
+    const Icon = step < 0 ? ChevronLeft : ChevronRight;
+    if (media.length < 2) return null;
+    return (
+      <Pressable
+        style={[styles.pageBtn, !media[to] && { opacity: 0.3 }]}
+        disabled={!media[to]}
+        onPress={() => list.current?.scrollToIndex({ index: to })}
+        accessibilityRole="button"
+        accessibilityLabel={step < 0 ? '이전' : '다음'}>
+        <Icon size={20} color="#fff" />
+      </Pressable>
+    );
+  };
 
   return (
     <View style={[styles.root, { paddingTop: top + 8, paddingBottom: bottom + 8 }]}>
@@ -46,6 +64,7 @@ function Pager({ media, startIndex, onClose, downloadable = true }: Omit<Props, 
 
       <View style={styles.center}>
         <FlatList
+          ref={list}
           data={media}
           initialScrollIndex={startIndex}
           horizontal
@@ -53,7 +72,8 @@ function Pager({ media, startIndex, onClose, downloadable = true }: Omit<Props, 
           showsHorizontalScrollIndicator={false}
           keyExtractor={(m) => m.id}
           getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-          onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
+          onMomentumScrollEnd={settle}
+          onScroll={web ? settle : undefined} // browsers report no momentum end
           renderItem={({ item, index: i }) => (
             <View style={{ width, alignItems: 'center' }}>
               <View style={styles.frame}>
@@ -65,10 +85,12 @@ function Pager({ media, startIndex, onClose, downloadable = true }: Omit<Props, 
         />
       </View>
 
-      <View style={styles.dots} pointerEvents="none">
+      <View style={styles.dots} pointerEvents="box-none">
+        {web && pageButton(-1)}
         {media.map((_, i) => (
-          <View key={i} style={i === index ? styles.dotActive : styles.dot} />
+          <View key={i} style={i === index ? styles.dotActive : styles.dot} pointerEvents="none" />
         ))}
+        {web && pageButton(1)}
       </View>
     </View>
   );
@@ -80,28 +102,6 @@ function Item({ item, active }: { item: MediaItem; active: boolean }) {
   const preview = useFileSource(item.previewUrl);
   if (item.mediaType === 'VIDEO') return display ? <Video source={display} active={active} /> : null;
   return <Image source={display ?? preview} placeholder={preview ?? undefined} placeholderContentFit="cover" style={styles.fill} contentFit="cover" />;
-}
-
-const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
-
-/** Saves the original to the photo library (web: a browser download). */
-async function download(item: MediaItem) {
-  const name = `${item.id}.${EXT[item.contentType] ?? 'bin'}`;
-  const headers = await authHeaders();
-  if (Platform.OS === 'web') {
-    const res = await fetch(fileUrl(item.originalUrl), { headers });
-    if (!res.ok) throw new Error(String(res.status));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(await res.blob());
-    a.download = name;
-    a.click();
-    return URL.revokeObjectURL(a.href);
-  }
-  if ((await requestPermissionsAsync(true)).status !== 'granted') return notify('사진 앱에 저장하려면 설정에서 사진 접근을 허용해 주세요.');
-  const file = await File.downloadFileAsync(fileUrl(item.originalUrl), new File(Paths.cache, name), { headers, idempotent: true });
-  await Asset.create(file.uri);
-  file.delete();
-  notify('사진 앱에 저장했어요.');
 }
 
 function DownloadButton({ item }: { item: MediaItem }) {
@@ -151,7 +151,8 @@ const styles = StyleSheet.create({
     position: 'absolute', top: 10.5, right: 10.5, width: 36, height: 36, borderRadius: 18,
     backgroundColor: Palette.card, borderWidth: 1, borderColor: Palette.border, alignItems: 'center', justifyContent: 'center',
   },
-  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, height: 6 },
+  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, minHeight: 6 },
+  pageBtn: { padding: 12 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.3)' },
   dotActive: { width: 16, height: 6, borderRadius: 3, backgroundColor: Palette.accent },
 });
