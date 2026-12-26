@@ -22,9 +22,9 @@ pipeline {
     }
 
     environment {
-        IMAGE = 'ghcr.io/mike-urssu/workout-web'
+        IMAGE = 'ghcr.io/mike-urssu/workout-frontend'
         GITOPS_REPO = 'https://github.com/mike-urssu/homelab-gitops.git'
-        GITOPS_FILE = 'projects/workout-web/kustomization.yaml'
+        GITOPS_FILE = 'projects/workout-frontend/kustomization.yaml'
     }
 
     stages {
@@ -72,7 +72,7 @@ pipeline {
                             exit 0
                         fi
                         git -c user.name=jenkins -c user.email=jenkins@localhost \\
-                            commit -qam "workout-web: $GIT_COMMIT"
+                            commit -qam "workout-frontend: $GIT_COMMIT"
                         for i in 1 2 3; do
                             git -c credential.helper= push -q origin HEAD:main && exit 0
                             git -c credential.helper= -c user.name=jenkins -c user.email=jenkins@localhost \\
