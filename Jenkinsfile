@@ -34,7 +34,7 @@ pipeline {
         // Reverting the GitOps commit is a rollback.
         stage('Deploy') {
             steps {
-                deployToGitops('workout-frontend', env.GIT_COMMIT)
+                deployToGitops('workout/frontend', env.GIT_COMMIT)
             }
         }
     }
