@@ -17,6 +17,9 @@ const write = (s: Session | null) => {
   listeners.forEach((l) => l());
 };
 
+/** The shared copy as it is now; null = none, or not loaded yet. */
+export const getActiveSession = () => current;
+
 export function setActiveSession(s: Session | null) {
   version++;
   write(s);

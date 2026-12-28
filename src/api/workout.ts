@@ -130,8 +130,28 @@ export const dayBreakdown = (d: Day): Breakdown =>
 
 export const toMs = (iso: string) => Date.parse(iso);
 
-/** BR-019: picking an exercise without a session starts one first; a 409 means another device already did. */
-export async function openExercise(exerciseId: string) {
+/** The session the caller knew is over (finished on another device, or it belongs to a previous login). */
+const SESSION_GONE = ['WORKOUT_SESSION_NOT_FOUND', 'WORKOUT_SESSION_NOT_EDITABLE', 'FORBIDDEN'];
+
+/** Adds the exercise (or gets it with its sets when it is already there); resolves to the session including it. */
+async function addTo(session: Session, exerciseId: string) {
+  const added = await addExercise(session.id, exerciseId);
+  const others = session.exercises.filter((e) => e.sessionExerciseId !== added.sessionExerciseId);
+  return { session: { ...session, exercises: [...others, added] }, sessionExerciseId: added.sessionExerciseId };
+}
+
+/**
+ * BR-019: picking an exercise without a session starts one first; a 409 means another device already did.
+ * `known` = the session already on the device: it saves asking the server for it before every exercise.
+ */
+export async function openExercise(exerciseId: string, known: Session | null) {
+  if (known) {
+    try {
+      return await addTo(known, exerciseId);
+    } catch (e) {
+      if (!(e instanceof ApiError) || !SESSION_GONE.includes(e.code)) throw e;
+    }
+  }
   let session = await getInProgress();
   if (!session) {
     try {
@@ -142,8 +162,7 @@ export async function openExercise(exerciseId: string) {
     }
   }
   if (!session) throw new ApiError(404, 'WORKOUT_SESSION_NOT_FOUND', '운동을 시작하지 못했어요.');
-  const added = await addExercise(session.id, exerciseId);
-  return { sessionId: session.id, sessionExerciseId: added.sessionExerciseId };
+  return addTo(session, exerciseId);
 }
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };

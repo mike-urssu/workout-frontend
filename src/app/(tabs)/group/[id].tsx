@@ -10,14 +10,20 @@ import { ScreenHeader } from '@/components/screen-header';
 import { SwipeBack } from '@/components/swipe-back';
 import { Font, Palette } from '@/constants/theme';
 import { daysAgoText } from '@/data/workout';
+import { getActiveSession, refreshActiveSession, setActiveSession } from '@/hooks/use-active-session';
 import { useCategories } from '@/hooks/use-categories';
 import { errorMessage, notify } from '@/lib/dialog';
 
+/** This tab screen stays mounted: the key starts it over for another body part, so the previous list never shows. */
 export default function ExerciseListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>(); // category id
+  return <ExerciseList key={id} id={id} />;
+}
+
+function ExerciseList({ id }: { id: string }) {
   const name = useCategories().find((c) => c.id === id)?.name ?? '';
   const [items, setItems] = useState<ExerciseItem[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState<string | null>(null); // the exercise that was tapped
   const [routine, setRoutine] = useState<{ session: Session | null } | null>(null);
 
   // Reload on focus so "최근 N일 전 완료" reflects what was just finished.
@@ -28,15 +34,17 @@ export default function ExerciseListScreen() {
   );
 
   const open = async (ex: ExerciseItem) => {
-    if (busy) return;
-    setBusy(true);
+    if (opening) return;
+    setOpening(ex.id);
     try {
-      const { sessionId, sessionExerciseId } = await openExercise(ex.id);
-      router.push({ pathname: '/record/[id]', params: { id: ex.id, sessionId, sessionExerciseId, categoryId: id } });
+      const { session, sessionExerciseId } = await openExercise(ex.id, getActiveSession());
+      setActiveSession(session); // the record screen starts from this copy
+      router.push({ pathname: '/record/[id]', params: { id: ex.id, sessionId: session.id, sessionExerciseId, categoryId: id } });
+      refreshActiveSession().catch(() => {}); // the other exercises and the totals, without waiting for them
     } catch (e) {
       notify(errorMessage(e));
     } finally {
-      setBusy(false);
+      setOpening(null);
     }
   };
 
@@ -67,7 +75,7 @@ export default function ExerciseListScreen() {
         />
         <ScrollView contentContainerStyle={styles.list}>
           {items.map((ex) => (
-            <Pressable key={ex.id} style={styles.row} onPress={() => open(ex)} disabled={busy}>
+            <Pressable key={ex.id} style={[styles.row, opening === ex.id && { opacity: 0.5 }]} onPress={() => open(ex)} disabled={opening !== null}>
               <View style={styles.details}>
                 <Text style={styles.name}>{ex.name}</Text>
                 <View style={styles.sub}>

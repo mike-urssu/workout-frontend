@@ -14,7 +14,7 @@ import { RoutineButton, RoutineSheet } from '@/components/routine-sheet';
 import { SwipeBack } from '@/components/swipe-back';
 import { Font, Palette } from '@/constants/theme';
 import { clockSec, elapsed } from '@/data/workout';
-import { refreshActiveSession } from '@/hooks/use-active-session';
+import { getActiveSession, refreshActiveSession } from '@/hooks/use-active-session';
 import { useElapsed } from '@/hooks/use-elapsed';
 import { errorMessage, notify } from '@/lib/dialog';
 
@@ -37,18 +37,30 @@ const fromServer = (s: SessionExercise['sets'][number]): Row => ({
 const validWeight = (w: number) => w >= 0 && w <= 1000 && Math.abs(w * 100 - Math.round(w * 100)) < 1e-6;
 const validReps = (r: number) => Number.isInteger(r) && r >= 1 && r <= 1000;
 
+type Params = { id: string; sessionId: string; sessionExerciseId: string; categoryId: string };
+
+const rowsOf = (ex: SessionExercise): Row[] => (ex.sets.length ? ex.sets.map(fromServer) : [draft()]);
+
+/** This tab screen stays mounted: the key starts it over for another exercise, so the previous one's sets never show. */
 export default function RecordScreen() {
-  const { id, sessionId, sessionExerciseId, categoryId } = useLocalSearchParams<{
-    id: string; sessionId: string; sessionExerciseId: string; categoryId: string;
-  }>();
-  const [session, setSession] = useState<Session | null>(null);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [prev, setPrev] = useState<Page<ExerciseRecord> | null>(null);
+  const params = useLocalSearchParams<Params>();
+  return <RecordBody key={params.sessionExerciseId} {...params} />;
+}
+
+function RecordBody({ id, sessionId, sessionExerciseId, categoryId }: Params) {
+  const find = (s: Session | null) => (s?.id === sessionId ? s.exercises.find((e) => e.sessionExerciseId === sessionExerciseId) : undefined);
+  // The exercise list just put this exercise in the shared session, so the first frame is already complete.
+  const [session, setSession] = useState<Session | null>(() => (find(getActiveSession()) ? getActiveSession() : null));
+  const [rows, setRows] = useState<Row[]>(() => {
+    const mine = find(getActiveSession());
+    return mine ? rowsOf(mine) : [];
+  });
+  const [prev, setPrev] = useState<Page<ExerciseRecord> | null | undefined>(undefined); // undefined while loading
   const [prevOpen, setPrevOpen] = useState(false);
   const [routineOpen, setRoutineOpen] = useState(false);
   const seconds = useElapsed(session ? toMs(session.startedAt) : undefined);
 
-  const ex = session?.exercises.find((e) => e.sessionExerciseId === sessionExerciseId);
+  const ex = find(session);
   const backToList = () => router.navigate(`/group/${categoryId ?? ex?.category.id}`);
 
   /** Failures that mean this screen can no longer be used (design 4.2 EX-002). */
@@ -61,15 +73,16 @@ export default function RecordScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      setPrevOpen(false);
+      getRecords(id).catch(() => null).then(setPrev); // recording works without it; the button then reads "이전 기록 없음"
       (async () => {
         try {
-          const s = await getInProgress();
-          const mine = s?.id === sessionId ? s.exercises.find((e) => e.sessionExerciseId === sessionExerciseId) : undefined;
+          // Not there when the page was opened by its address (web) or the workout ended meanwhile.
+          const s = find(getActiveSession()) ? getActiveSession() : await getInProgress();
+          const mine = find(s);
           if (!s || !mine) return fail(new ApiError(404, 'WORKOUT_SESSION_NOT_FOUND', '진행 중인 운동을 찾을 수 없어요.'));
           setSession(s);
-          setRows(mine.sets.length ? mine.sets.map(fromServer) : [draft()]);
-          setPrevOpen(false);
-          setPrev(await getRecords(id).catch(() => null)); // recording works without it; the button then reads "이전 기록 없음"
+          setRows(rowsOf(mine));
         } catch (e) {
           fail(e);
         }
@@ -138,7 +151,7 @@ export default function RecordScreen() {
         onBack={backToList}
         right={
           <Pressable style={[styles.prevBtn, !hasPrev && { opacity: 0.4 }]} onPress={() => setPrevOpen(true)} disabled={!hasPrev}>
-            <Text style={styles.prevText} numberOfLines={1}>{hasPrev ? '이전 기록 조회' : '이전 기록 없음'}</Text>
+            <Text style={styles.prevText} numberOfLines={1}>{hasPrev || prev === undefined ? '이전 기록 조회' : '이전 기록 없음'}</Text>
           </Pressable>
         }
       />
