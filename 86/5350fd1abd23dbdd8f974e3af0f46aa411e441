@@ -1,0 +1,33 @@
+package.json
+  s_4385c24453b582::t_8921b6f57d49ef 68
+src/__tests__/open-exercise.test.tsx
+  s_4385c24453b582::t_3783ac39173cc9 4-34,37-40,42-44,46-59,61,66,69-73,75,78-79,81-87,89,91,93,95-111,114,116-117
+  s_4385c24453b582::t_d2ae64bad2620f 90
+  s_4385c24453b582::t_b4fc789b995b2c 1,3,35-36,41,45,60,63-65,67-68,74,76-77,80,88,92,94,112-113,115
+  s_4385c24453b582::t_7efd762ada104c 2,62
+src/app/(tabs)/record/[id].tsx
+  s_4385c24453b582::t_15944104456cc8 47,50
+  s_4385c24453b582::t_d2ae64bad2620f 17,40-44,46,48-49,51-58,63,76-77,80-82,85,154
+src/app/(tabs)/group/[id].tsx
+  s_4385c24453b582::t_d2ae64bad2620f 13,17,20-23,26,37-38,40-43,47,78
+src/hooks/use-active-session.ts
+  s_4385c24453b582::t_d2ae64bad2620f 20-22
+src/api/workout.ts
+  s_4385c24453b582::t_d2ae64bad2620f 133-154,165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "865350fd1abd23dbdd8f974e3af0f46aa411e441",
+  "prompts": {},
+  "sessions": {
+    "s_4385c24453b582": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34ffde65-2267-4849-b30c-19c3f1a9f3f9",
+        "model": "unknown"
+      },
+      "human_author": "joonhee.song <mike.urssu@gmail.com>"
+    }
+  }
+}
